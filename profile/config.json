@@ -1,0 +1,29 @@
+{
+  "username": "danth-ai-swe",
+  "shortName": "HUUDAN",
+  "fullName": "Tran Huu Dan",
+  "role": "Java Full-Stack Engineer @ FPT Software",
+  "location": "Vietnam",
+  "accent": "#e5383b",
+  "avatarCrop": { "left": 1240, "top": 220, "size": 1100 },
+  "about": [
+    { "when": "now", "text": "Building AI agent harnesses with Claude" },
+    { "when": "this week", "text": "Learning Spring AI + RAG pipelines" },
+    { "when": "last month", "text": "Shipped my-claude-agent" },
+    { "when": "Dec 2024", "text": "Started my journey on GitHub" }
+  ],
+  "stack": ["openjdk", "spring", "springboot", "typescript", "react", "nestjs", "nodedotjs", "python",
+            "go", "postgresql", "mysql", "redis", "apachekafka", "docker", "huggingface", "claude"],
+  "projects": [
+    { "name": "spring-cloud", "url": "https://github.com/danth-ai-swe/spring-cloud", "desc": "Microservices playground with Spring Cloud: gateway, config and discovery.", "lang": "Java", "tags": ["microservices", "spring"] },
+    { "name": "rag", "url": "https://github.com/danth-ai-swe/rag", "desc": "Retrieval-augmented generation experiments over my own documents.", "lang": "Python", "tags": ["ai", "rag", "llm"] },
+    { "name": "my-claude-agent", "url": "https://github.com/danth-ai-swe/my-claude-agent", "desc": "A personal agent built on Claude, with tools and skills.", "lang": "JavaScript", "tags": ["agent", "claude"] },
+    { "name": "nestjs", "url": "https://github.com/danth-ai-swe/nestjs", "desc": "Backend patterns in NestJS and TypeScript.", "lang": "TypeScript", "tags": ["backend", "nestjs"] }
+  ],
+  "links": [
+    { "label": "GitHub", "handle": "danth-ai-swe", "url": "https://github.com/danth-ai-swe" },
+    { "label": "X", "handle": "@HuuDanDev", "url": "https://x.com/HuuDanDev" },
+    { "label": "Hugging Face", "handle": "huudan123", "url": "https://huggingface.co/huudan123" },
+    { "label": "Email", "handle": "dan.tran.dev.2002", "url": "mailto:dan.tran.dev.2002@gmail.com" }
+  ]
+}

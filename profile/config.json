@@ -2,30 +2,58 @@
   "username": "danth-ai-swe",
   "shortName": "HUUDAN",
   "fullName": "Tran Huu Dan",
-  "role": "Java Full-Stack & AI Engineer @ FPT Software",
-  "location": "Vietnam",
+  "role": "AI Software Engineer · AI Team Lead @ FPT Software",
+  "roles": ["AI Software Engineer", "AI Team Lead @ FPT Software", "LLM agents & RAG in production", "Java + Python backend"],
+  "location": "Nha Trang, Vietnam",
   "accent": "#e5383b",
   "avatarCrop": { "left": 1240, "top": 220, "size": 1100 },
+  "huggingface": ["huudan12345", "nluai"],
   "about": [
-    { "when": "now", "text": "Building AI agent harnesses on Claude Code" },
-    { "when": "this week", "text": "Learning Spring AI + multi-agent patterns" },
-    { "when": "last month", "text": "Shipped a hybrid-search RAG chatbot" },
-    { "when": "Dec 2024", "text": "Started my journey on GitHub" }
+    { "when": "now", "text": "Leading an AI team: Claude Code agent harness" },
+    { "when": "2025", "text": "Multi-agent chatbot on LangGraph: 5-10s down to <3s" },
+    { "when": "2025", "text": "Hybrid RAG learning platform: Qdrant + ColBERT + reranking" },
+    { "when": "2024", "text": "Vietnamese embedding model, #1 on 7/7 STS benchmarks" },
+    { "when": "2022", "text": "Started as a Software Engineer at GiraTech" }
   ],
-  "stack": ["openjdk", "spring", "springboot", "typescript", "react", "nestjs", "nodedotjs", "python",
-            "go", "postgresql", "mysql", "redis", "apachekafka", "docker", "huggingface", "claude"],
+  "impact": [
+    { "value": "<3s", "label": "chatbot reply", "sub": "down from 5-10s" },
+    { "value": "500", "label": "concurrent reqs", "sub": "LangGraph agents" },
+    { "value": "7/7", "label": "STS sets won", "sub": "VN embedding model" },
+    { "value": "{hf}", "label": "HF models", "sub": "fine-tuned + shared" },
+    { "value": "10k+", "label": "rows in <3s", "sub": "React admin tables" }
+  ],
+  "pipeline": [
+    { "title": "User query", "sub": "VI / JA / EN" },
+    { "title": "Semantic router", "sub": "FAISS" },
+    { "title": "Query rewrite", "sub": "reflection + HyDE" },
+    { "title": "Hybrid search", "sub": "dense+BM25+ColBERT" },
+    { "title": "DBSF fusion", "sub": "Qdrant" },
+    { "title": "Rerank", "sub": "cross-encoder" },
+    { "title": "ReAct agent", "sub": "LangGraph tools" },
+    { "title": "LLM synthesis", "sub": "Azure OpenAI" },
+    { "title": "SSE stream", "sub": "< 5s end to end" }
+  ],
+  "career": [
+    { "date": "12/2022", "title": "Software Engineer", "org": "GiraTech · HCMC", "tags": "Java · React · AWS" },
+    { "date": "2024", "title": "NLP research", "org": "Vietnamese LLMs", "tags": "PhoBERT · QLoRA" },
+    { "date": "12/2024", "title": "AI Software Engineer", "org": "FPT Software · Nha Trang", "tags": "LangGraph · RAG" },
+    { "date": "now", "title": "AI Team Lead", "org": "FPT Software", "tags": "Claude Code agents" }
+  ],
+  "stack": ["python", "langgraph", "langchain", "claude", "huggingface", "pytorch", "qdrant", "weightsandbiases",
+            "fastapi", "openjdk", "springboot", "rabbitmq", "redis", "postgresql", "mongodb", "neo4j",
+            "mysql", "minio", "docker", "linux", "nginx", "prometheus", "grafana", "react"],
   "projects": [
-    { "name": "danth3", "url": "https://github.com/danth-ai-swe/danth3", "desc": "LOMA RAG chatbot: hybrid Qdrant search, knowledge-graph expansion and cross-encoder reranking.", "lang": "Python", "tags": ["rag", "qdrant", "llm"] },
-    { "name": "event-drivent", "url": "https://github.com/danth-ai-swe/event-drivent", "desc": "Event-driven Spring microservices: DDD, saga, outbox and event sourcing.", "lang": "Java", "tags": ["ddd", "saga", "kafka"] },
-    { "name": "my-claude", "url": "https://github.com/danth-ai-swe/my-claude", "desc": "A ready-to-use .claude bundle for Claude Code: agents, skills, hooks and rules.", "lang": "HTML", "tags": ["claude-code", "agents"] },
-    { "name": "golang", "url": "https://github.com/danth-ai-swe/golang", "desc": "Go microservices: auth, broker, logger, mail and listener services.", "lang": "Go", "tags": ["go", "microservices"] }
+    { "name": "vietnamese-embedding", "url": "https://github.com/danth-ai-swe/nlp-llm/tree/main/bert", "desc": "PhoBERT-v2 fine-tuned into a sentence-embedding model. #1 on all 7 Vietnamese STS sets vs 6 public models.", "lang": "Python", "tags": ["nlp", "embedding"] },
+    { "name": "vietnamese-llm-qlora", "url": "https://github.com/danth-ai-swe/nlp-llm/tree/main/llama", "desc": "4 Vietnamese LLMs fine-tuned with QLoRA (4-bit), benchmarked on VMLU and a university Q&A set.", "lang": "Python", "tags": ["llm", "qlora", "peft"] },
+    { "name": "danth3", "url": "https://github.com/danth-ai-swe/danth3", "desc": "RAG chatbot: hybrid Qdrant search, knowledge-graph expansion and cross-encoder reranking.", "lang": "Python", "tags": ["rag", "qdrant"] },
+    { "name": "my-claude", "url": "https://github.com/danth-ai-swe/my-claude", "desc": "Claude Code agent harness: subagents, skills, slash commands, hooks and rules.", "lang": "HTML", "tags": ["claude-code", "agents"] }
   ],
   "links": [
+    { "label": "LinkedIn", "handle": "danth-ai-swe", "url": "https://www.linkedin.com/in/danth-ai-swe" },
+    { "label": "Website", "handle": "danth.id.vn", "url": "https://danth.id.vn" },
     { "label": "GitHub", "handle": "danth-ai-swe", "url": "https://github.com/danth-ai-swe" },
-    { "label": "LinkedIn", "handle": "tranhuudan-javafullstack", "url": "https://www.linkedin.com/in/tranhuudan-javafullstack" },
-    { "label": "Facebook", "handle": "tranhuudan02573", "url": "https://www.facebook.com/tranhuudan02573" },
+    { "label": "Hugging Face", "handle": "huudan12345 · nluai", "url": "https://huggingface.co/huudan12345" },
     { "label": "X", "handle": "@HuuDanDev", "url": "https://x.com/HuuDanDev" },
-    { "label": "Hugging Face", "handle": "huudan123", "url": "https://huggingface.co/huudan123" },
     { "label": "Email", "handle": "dan.tran.dev.2002", "url": "mailto:dan.tran.dev.2002@gmail.com" }
   ]
 }

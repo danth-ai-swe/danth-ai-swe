@@ -52,6 +52,13 @@ const data = {
   totalContributions: c.contributionCalendar.totalContributions,
   days: c.contributionCalendar.weeks.flatMap(w => w.contributionDays).map(d => [d.date, d.contributionCount]),
 };
+// Hugging Face: public models of each account in config.huggingface (no token needed)
+const { huggingface = [] } = JSON.parse(await readFile(new URL('config.json', dir), 'utf8'));
+data.hf = [];
+for (const author of huggingface) {
+  const r = await fetch(`https://huggingface.co/api/models?author=${encodeURIComponent(author)}&limit=500`);
+  if (r.ok) data.hf.push(...(await r.json()).map(m => ({ id: m.id, downloads: m.downloads ?? 0, likes: m.likes ?? 0, task: m.pipeline_tag ?? '' })));
+}
 await mkdir(new URL('data/', dir), { recursive: true });
 await writeFile(new URL('data/github.json', dir), JSON.stringify(data));
 console.log(`Saved data: ${data.stats.repos} repos, ${data.totalContributions} contributions.`);

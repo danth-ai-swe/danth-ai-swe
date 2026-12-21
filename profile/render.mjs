@@ -122,11 +122,22 @@ function header(t) {
     col += 6;
   });
   body += `<g${t.glow}>${nm}</g>`;
-  body += `<g class="tx0"><text x="290" y="160" font-size="20" font-weight="700" fill="${t.fg}">${esc(cfg.fullName)}</text></g>`;
-  body += `<g class="tx1"><text x="290" y="190" font-size="15" fill="${t.fg}">${esc(cfg.role)}</text></g>`;
-  body += `<g class="tx2"><text x="290" y="218" font-size="14" fill="${t.muted}">${esc(cfg.location)}  ·  <tspan fill="${cfg.accent}">@${esc(cfg.username)}</tspan></text></g>`;
-  body += `<rect class="cur" x="290" y="238" width="10" height="16" fill="${cfg.accent}"${t.glow}/>`;
-  const css = `.px,.dr{transform-box:fill-box;transform-origin:50% 50%;animation:fly ${L}s cubic-bezier(.2,.8,.2,1) infinite backwards}`
+  body += `<g class="tx0"><text x="290" y="172" font-size="20" font-weight="700" fill="${t.fg}">${esc(cfg.fullName)}</text></g>`;
+  // rotating roles, typed and erased one after another
+  const roles = cfg.roles ?? [cfg.role], R = roles.length * 3.5;
+  let rcss = '';
+  roles.forEach((r, k) => {
+    const n = roles.length, W = r.length * 9 + 4, s = f((k / n) * 100), e = f(((k + 1) / n) * 100), t1 = f(s + (e - s) * 0.35), t2 = f(s + (e - s) * 0.8);
+    body += `<g class="rl${k}"><text x="290" y="207" font-size="15" fill="${t.fg}">${esc(r)}</text>`
+      + `<rect class="cv${k}" x="288" y="190" width="${W + 4}" height="23" fill="${t.bg}"/>`
+      + `<rect x="290" y="193" width="9" height="18" fill="${cfg.accent}"${t.glow} style="animation:cu${k} ${R}s steps(${r.length}) infinite,blink 1s steps(1) infinite"/></g>`;
+    rcss += `.rl${k}{opacity:${k ? 0 : 1}}@keyframes rl${k}{0%,${s}%{opacity:0}${f(s + 0.01)}%,${f(e - 0.01)}%{opacity:1}${e}%,100%{opacity:0}}.rl${k}{animation:rl${k} ${R}s linear infinite}`
+      + `.cv${k}{transform:scaleX(0);transform-box:fill-box;transform-origin:100% 50%;animation:cv${k} ${R}s steps(${r.length}) infinite}`
+      + `@keyframes cv${k}{0%,${s}%{transform:scaleX(1)}${t1}%,${t2}%{transform:scaleX(0)}${e}%,100%{transform:scaleX(1)}}`
+      + `@keyframes cu${k}{0%,${s}%{transform:translateX(0)}${t1}%,${t2}%{transform:translateX(${W}px)}${e}%,100%{transform:translateX(0)}}`;
+  });
+  body += `<g class="tx2"><text x="290" y="240" font-size="14" fill="${t.muted}">${esc(cfg.location)}  ·  <tspan fill="${cfg.accent}">@${esc(cfg.username)}</tspan></text></g>`;
+  const css = rcss + `.px,.dr{transform-box:fill-box;transform-origin:50% 50%;animation:fly ${L}s cubic-bezier(.2,.8,.2,1) infinite backwards}`
     + `@keyframes fly{0%{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}15%,84%{transform:none;opacity:1}98%,100%{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}`
     + `.dr{animation-name:drop;animation-timing-function:linear}`
     + `@keyframes drop{0%{transform:translateY(-320px);opacity:0}1%{opacity:1}6%{transform:translateY(0)}7.5%{transform:translateY(-9px)}9%,84%{transform:translateY(0);opacity:1}92%,100%{transform:translateY(0);opacity:0}}`
@@ -138,7 +149,7 @@ function header(t) {
 }
 
 function about(t) {
-  const rows = cfg.about.slice(0, 4);
+  const rows = cfg.about.slice(0, 6);
   let body = `<line x1="44" y1="70" x2="44" y2="${70 + (rows.length - 1) * 44}" stroke="${cfg.accent}" stroke-width="2"/>`;
   rows.forEach((r, i) => {
     const y = 70 + i * 44;
@@ -155,7 +166,7 @@ function about(t) {
 
 const iconBySlug = Object.fromEntries(Object.values(simpleIcons).filter(i => i?.slug).map(i => [i.slug, i]));
 function stack(t) {
-  const items = cfg.stack.slice(0, 16);
+  const items = cfg.stack.slice(0, 24);
   let body = '';
   items.forEach((slug, i) => {
     const x = 25 + (i % 8) * 100, y = 50 + Math.floor(i / 8) * 104;
@@ -292,6 +303,94 @@ function link(l, i, t) {
   return card(270, 60, t, body, css);
 }
 
+// big numbers whose digits roll like an odometer
+function impact(t) {
+  const hfCount = data.hf?.length ?? 57;
+  const items = cfg.impact.slice(0, 5), cw = 800 / items.length, size = 34, lh = 42, chW = size * 0.6;
+  let body = '', defs = '';
+  items.forEach((m, i) => {
+    const v = m.value.replace('{hf}', hfCount), cx = 20 + cw * i + cw / 2, x0 = cx - (v.length * chW) / 2, y = 100;
+    [...v].forEach((ch, j) => {
+      const x = f(x0 + j * chW);
+      if (!/\d/.test(ch)) { body += `<text x="${x}" y="${y}" font-size="${size}" font-weight="700" fill="${cfg.accent}"${t.glow}>${esc(ch)}</text>`; return; }
+      defs += `<clipPath id="o${i}_${j}"><rect x="${x - 2}" y="${y - size}" width="${f(chW + 4)}" height="${lh}"/></clipPath>`;
+      const strip = Array.from({ length: 20 }, (_, k) => `<text x="${x}" y="${y + k * lh}" font-size="${size}" font-weight="700" fill="${cfg.accent}">${k % 10}</text>`).join('');
+      body += `<g clip-path="url(#o${i}_${j})"><g class="roll"${t.glow} style="--to:-${(10 + +ch) * lh}px;animation-delay:${f(0.2 + i * 0.25 + j * 0.12)}s">${strip}</g></g>`;
+    });
+    body += `<g class="im${i}"><text x="${f(cx)}" y="132" font-size="13" font-weight="700" text-anchor="middle" fill="${t.fg}">${esc(m.label)}</text>`
+      + `<text x="${f(cx)}" y="152" font-size="11.5" text-anchor="middle" fill="${t.muted}">${esc(m.sub)}</text></g>`;
+    if (i) body += `<line x1="${f(20 + cw * i)}" y1="66" x2="${f(20 + cw * i)}" y2="150" stroke="${t.border}"/>`;
+  });
+  const css = `.roll{transform:translateY(var(--to));animation:roll ${L}s cubic-bezier(.15,.8,.25,1) infinite backwards}`
+    + `@keyframes roll{0%{transform:translateY(0)}25%,92%{transform:translateY(var(--to));opacity:1}97%{opacity:0}100%{transform:translateY(var(--to));opacity:0}}`
+    + stagger('im', items.length, 12, 30);
+  return card(840, 180, t, `<defs>${defs}</defs>` + body, css, '~/impact — numbers from production');
+}
+
+// data packets flowing through the RAG pipeline, each stage lights up as they pass
+function pipeline(t) {
+  const st = cfg.pipeline.slice(0, 10), top = Math.ceil(st.length / 2), w = 140, h = 54, gap = 22;
+  const pos = st.map((_, i) => i < top ? [26 + i * (w + gap), 66] : [26 + (top - 1 - (i - top)) * (w + gap), 166]);
+  const P = 4, travel = 85; // seconds per packet, % of that spent moving
+  let body = '';
+  for (let i = 1; i < pos.length; i++) {
+    const [ax, ay] = pos[i - 1], [bx, by] = pos[i];
+    body += `<line x1="${ax + w / 2}" y1="${ay + h / 2}" x2="${bx + w / 2}" y2="${by + h / 2}" stroke="${t.border}" stroke-width="2" stroke-dasharray="4 4"/>`;
+  }
+  st.forEach((s, i) => {
+    const [x, y] = pos[i], arrive = f((i / (st.length - 1)) * travel * P / 100);
+    body += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${t.panel}" stroke="${t.border}"/>`
+      + `<rect class="nd" x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="none" stroke="${cfg.accent}" stroke-width="2"${t.glow} style="animation-delay:${f(arrive % (P / 2))}s"/>`
+      + `<text x="${x + w / 2}" y="${y + 23}" font-size="12.5" font-weight="700" text-anchor="middle" fill="${t.fg}">${esc(s.title)}</text>`
+      + `<text x="${x + w / 2}" y="${y + 41}" font-size="11" text-anchor="middle" fill="${t.muted}">${esc(s.sub)}</text>`;
+  });
+  const kf = pos.map(([x, y], i) => `${f((i / (pos.length - 1)) * travel)}%{transform:translate(${x + w / 2}px,${y + h / 2}px)}`).join('');
+  body += [0, P / 2].map(d => `<circle class="pk" cx="0" cy="0" r="5" fill="${cfg.accent}"${t.glow} style="animation-delay:${d}s"/>`).join('');
+  const css = `@keyframes pk{${kf}${travel + 1}%{opacity:1}${travel + 6}%,100%{opacity:0;transform:translate(${pos.at(-1)[0] + w / 2}px,${pos.at(-1)[1] + h / 2}px)}}.pk{animation:pk ${P}s linear infinite backwards}`
+    + `@keyframes nd{0%{opacity:.9}30%,100%{opacity:0}}.nd{opacity:0;animation:nd ${P / 2}s ease-out infinite backwards}`;
+  return card(840, 246, t, body, css, '~/rag-pipeline — hybrid retrieval running in production');
+}
+
+// career as a metro line: a train runs through each station and lights it up
+function career(t) {
+  const st = cfg.career.slice(0, 5), x0 = 90, x1 = 750, y = 96, gapX = (x1 - x0) / (st.length - 1);
+  let body = `<line x1="${x0 - 40}" y1="${y}" x2="${x1 + 40}" y2="${y}" stroke="${t.border}" stroke-width="6" stroke-linecap="round"/>`
+    + `<line class="track" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${cfg.accent}" stroke-width="6" stroke-linecap="round"${t.glow}/>`;
+  const run = 60; // % of the loop the train needs
+  st.forEach((s, i) => {
+    const x = f(x0 + i * gapX), at = f((i / (st.length - 1)) * run);
+    body += `<text x="${x}" y="${y - 22}" font-size="13" font-weight="700" text-anchor="middle" fill="${cfg.accent}">${esc(s.date)}</text>`
+      + `<circle cx="${x}" cy="${y}" r="11" fill="${t.bg}" stroke="${t.border}" stroke-width="3"/>`
+      + `<circle class="sn${i}" cx="${x}" cy="${y}" r="7" fill="${cfg.accent}"${t.glow}/>`
+      + `<g class="sn${i}"><text x="${x}" y="${y + 36}" font-size="13.5" font-weight="700" text-anchor="middle" fill="${t.fg}">${esc(s.title)}</text>`
+      + `<text x="${x}" y="${y + 56}" font-size="12" text-anchor="middle" fill="${t.muted}">${esc(s.org)}</text>`
+      + `<text x="${x}" y="${y + 76}" font-size="11.5" text-anchor="middle" fill="${cfg.accent}">${esc(s.tags)}</text></g>`;
+    body += `<style>@keyframes sn${i}{0%,${at}%{opacity:.15}${f(+at + 2)}%,92%{opacity:1}97%,100%{opacity:.15}}.sn${i}{animation:sn${i} ${L}s linear infinite}</style>`;
+  });
+  body += `<g class="train"><rect x="-20" y="${y - 9}" width="40" height="18" rx="6" fill="${cfg.accent}"${t.glow}/><rect x="-14" y="${y - 5}" width="8" height="6" rx="1" fill="${t.bg}"/><rect x="-3" y="${y - 5}" width="8" height="6" rx="1" fill="${t.bg}"/><rect x="8" y="${y - 5}" width="7" height="6" rx="1" fill="${t.bg}"/></g>`;
+  const css = `@keyframes train{0%{transform:translateX(${x0}px);opacity:0}2%{opacity:1}${run}%,90%{transform:translateX(${x1}px);opacity:1}96%,100%{transform:translateX(${x1}px);opacity:0}}.train{animation:train ${L}s cubic-bezier(.45,0,.55,1) infinite}`
+    + `.track{transform-box:fill-box;transform-origin:0 50%;animation:track ${L}s cubic-bezier(.45,0,.55,1) infinite}@keyframes track{0%{transform:scaleX(0)}${run}%,92%{transform:scaleX(1);opacity:1}97%,100%{transform:scaleX(1);opacity:0}}`;
+  return card(840, 200, t, body, css, '~/career — next stop: ?');
+}
+
+// public Hugging Face models, sorted by downloads (last 30 days)
+function models(t) {
+  const hf = (data.hf ?? []).slice().sort((a, b) => b.downloads - a.downloads);
+  const total = hf.reduce((s, m) => s + m.downloads, 0), top = hf.slice(0, 5), max = top[0]?.downloads || 1;
+  let body = `<text x="24" y="66" font-size="14" fill="${t.fg}"><tspan font-weight="700">${hf.length}</tspan> public models  ·  <tspan font-weight="700">${short(total)}</tspan> downloads in 30 days</text>`;
+  top.forEach((m, i) => {
+    const y = 96 + i * 32, bw = f(Math.max(4, (m.downloads / max) * 300));
+    body += `<text x="24" y="${y + 13}" font-size="12.5" fill="${t.fg}">${esc(m.id.slice(0, 44))}</text>`
+      + `<rect x="430" y="${y}" width="300" height="16" rx="4" fill="${t.panel}"/>`
+      + `<rect class="bar bar${i}" x="430" y="${y}" width="${bw}" height="16" rx="4" fill="${mix(t.bg, cfg.accent, 1 - i * 0.12)}"/>`
+      + `<text x="816" y="${y + 13}" font-size="12.5" font-weight="700" text-anchor="end" fill="${t.fg}">${short(m.downloads)}</text>`;
+  });
+  if (!top.length) body += `<text x="24" y="110" font-size="13" fill="${t.muted}">No public models found yet.</text>`;
+  const css = `.bar{transform-box:fill-box;transform-origin:0 50%}`
+    + Array.from({ length: 5 }, (_, i) => `@keyframes bar${i}{0%,${5 + i * 4}%{transform:scaleX(0)}${25 + i * 4}%,90%{transform:scaleX(1);opacity:1}97%,100%{transform:scaleX(1);opacity:0}}.bar${i}{animation:bar${i} ${L}s cubic-bezier(.2,.8,.2,1) infinite}`).join('');
+  return card(840, 96 + Math.max(1, top.length) * 32 + 14, t, body, css, '~/huggingface — ' + (cfg.huggingface ?? []).join(' · '));
+}
+
 function footer(t) {
   const cmd = '$ git push origin main';
   let body = '';
@@ -310,7 +409,7 @@ await rm(cardsDir, { recursive: true, force: true });
 await mkdir(cardsDir, { recursive: true });
 const projects = cfg.projects.slice(0, 4), links = cfg.links.slice(0, 6);
 const cards = {
-  header, about, stack, stats, languages, city, footer,
+  header, about, impact, pipeline, career, stack, stats, languages, city, models, footer,
   ...Object.fromEntries(projects.map((p, i) => [`project-${i + 1}`, t => project(p, i, t)])),
   ...Object.fromEntries(links.map((l, i) => [`link-${i + 1}`, t => link(l, i, t)])),
 };
@@ -329,11 +428,19 @@ ${pic('header', '100%', `${cfg.fullName}: ${cfg.role}`)}
 
 ${pic('about', '100%', 'About')}
 
+${pic('impact', '100%', 'Impact: ' + cfg.impact.map(m => m.value + ' ' + m.label).join(', '))}
+
+${pic('pipeline', '100%', 'RAG pipeline: ' + cfg.pipeline.map(s => s.title).join(' → '))}
+
+${pic('career', '100%', 'Career: ' + cfg.career.map(c => c.date + ' ' + c.title).join(', '))}
+
 ${pic('stack', '100%', 'Stack: ' + cfg.stack.join(', '))}
 
 ${pic('stats', '49%', 'GitHub stats')} ${pic('languages', '49%', 'Top languages')}
 
 ${pic('city', '100%', 'Contribution city')}
+
+${a('https://huggingface.co/' + (cfg.huggingface?.[0] ?? ''), pic('models', '100%', 'Hugging Face models'))}
 
 ${projects.map((p, i) => a(p.url, pic(`project-${i + 1}`, '49%', p.name))).join(' ')}
 

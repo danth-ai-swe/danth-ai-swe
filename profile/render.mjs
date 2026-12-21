@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import subsetFont from 'subset-font';
 import * as simpleIcons from 'simple-icons';
 
 const dir = new URL('.', import.meta.url);
@@ -14,26 +15,30 @@ const real = existsSync(dataFile);
 const data = real ? JSON.parse(await readFile(dataFile, 'utf8')) : sampleData();
 
 const L = 12; // loop length, seconds
-const FONT = `'JetBrains Mono',ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace`;
+const FONT = `JBM,'JetBrains Mono',ui-monospace,SFMono-Regular,Consolas,Menlo,monospace`;
+// light = printed paper with grain, dark = neon terminal with scanlines and glow
 const THEMES = {
-  light: { bg: '#ffffff', fg: '#1f2328', muted: '#656d76', border: '#d0d7de', panel: '#f6f8fa', empty: '#ebedf0' },
-  dark: { bg: '#0d1117', fg: '#e6edf3', muted: '#8b949e', border: '#30363d', panel: '#161b22', empty: '#21262d' },
+  light: { name: 'light', bg: '#fbf8f1', fg: '#22201c', muted: '#6b6457', border: '#e3dccb', panel: '#f3eee2', empty: '#e9e2d1', glow: '' },
+  dark: { name: 'dark', bg: '#0a0d12', fg: '#e6edf3', muted: '#8b949e', border: '#262c36', panel: '#121720', empty: '#1a2029', glow: ' filter="url(#glow)"' },
 };
 
 // ---------- helpers ----------
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const toHex = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+const toHex = rgb => '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const mix = (a, b, t) => toHex(hex(a).map((v, i) => v + (hex(b)[i] - v) * t));
 const lum = h => { const [r, g, b] = hex(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
-const shades = t => [0.25, 0.45, 0.7, 1].map(k => mix(t.bg, cfg.accent, k)); // contribution levels 1..4
+const shades = t => [0.3, 0.5, 0.75, 1].map(k => mix(t.bg, cfg.accent, k)); // contribution levels 1..4
 const short = n => n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
+const f = n => +n.toFixed(1);
+let seed = 7; // fixed seed: cards only change when data changes
+const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // n staggered classes `${p}0..${p}{n-1}`: appear between from%..to% of the loop, hold, fade out at the end.
 function stagger(p, n, from, to, kind = 'fade') {
-  const hidden = { fade: 'opacity:0', pop: 'opacity:0;transform:scale(.3)', grow: 'opacity:0;transform:scaleY(0)' }[kind];
-  const shown = { fade: 'opacity:1', pop: 'opacity:1;transform:scale(1)', grow: 'opacity:1;transform:scaleY(1)' }[kind];
-  let css = kind === 'fade' ? '' : `.${p}{transform-box:fill-box;transform-origin:${kind === 'grow' ? '50% 100%' : '50% 50%'}}`;
+  const hidden = { fade: 'opacity:0', pop: 'opacity:0;transform:scale(.3)' }[kind];
+  const shown = { fade: 'opacity:1', pop: 'opacity:1;transform:scale(1)' }[kind];
+  let css = kind === 'fade' ? '' : `.${p}{transform-box:fill-box;transform-origin:50% 50%}`;
   for (let i = 0; i < n; i++) {
     const a = +(from + ((to - from) * i) / Math.max(1, n - 1)).toFixed(2);
     css += `@keyframes ${p}${i}{0%,${a}%{${hidden}}${+(a + 3).toFixed(2)}%,90%{${shown}}96%,100%{${hidden}}}.${p}${i}{animation:${p}${i} ${L}s ease-out infinite}`;
@@ -44,7 +49,32 @@ function stagger(p, n, from, to, kind = 'fade') {
 function card(w, h, t, body, css = '', title = '') {
   const head = title ? `<circle cx="22" cy="22" r="5" fill="#ff5f57"/><circle cx="38" cy="22" r="5" fill="#febc2e"/><circle cx="54" cy="22" r="5" fill="#28c840"/><text x="72" y="27" font-size="13" fill="${t.muted}">${esc(title)}</text>` : '';
   const sample = real ? '' : `<text x="${w - 16}" y="${h - 12}" font-size="11" text-anchor="end" fill="${cfg.accent}">Sample data</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${FONT}"><style>text{font-family:${FONT}}${css}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="12" fill="${t.bg}" stroke="${t.border}"/>${head}${body}${sample}</svg>`;
+  const defs = `<defs><clipPath id="clip"><rect width="${w}" height="${h}" rx="12"/></clipPath>`
+    + (t.name === 'dark'
+      ? `<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
+        + `<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#ffffff" opacity=".035"/></pattern>`
+        + `<linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cfg.accent}" stop-opacity="0"/><stop offset=".5" stop-color="${cfg.accent}" stop-opacity=".09"/><stop offset="1" stop-color="${cfg.accent}" stop-opacity="0"/></linearGradient>`
+      : `<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>`)
+    + '</defs>';
+  const under = t.name === 'light' ? `<rect width="${w}" height="${h}" filter="url(#grain)" opacity=".06" clip-path="url(#clip)"/>` : '';
+  const over = t.name === 'dark' ? `<g clip-path="url(#clip)"><rect width="${w}" height="${h}" fill="url(#scan)"/><rect class="band" y="-90" width="${w}" height="90" fill="url(#band)"/></g>` : '';
+  const fx = `@keyframes band{0%{transform:translateY(0)}100%{transform:translateY(${h + 180}px)}}.band{animation:band 7s linear infinite}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${FONT}"><style>/*FONT*/text{font-family:${FONT}}${fx}${css}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>${defs}<rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="12" fill="${t.bg}" stroke="${t.border}"/>${under}${head}${body}${over}${sample}</svg>`;
+}
+
+// Embeds only the JetBrains Mono glyphs a card uses.
+const fontDir = new URL('../node_modules/@fontsource/jetbrains-mono/files/', dir);
+const fonts = { 400: await readFile(new URL('jetbrains-mono-latin-400-normal.woff2', fontDir)), 700: await readFile(new URL('jetbrains-mono-latin-700-normal.woff2', fontDir)) };
+async function embedFont(svg) {
+  const text = (svg.replace(/<style>[\s\S]*?<\/style>/, '').match(/>[^<]+</g) ?? []).join('')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const chars = [...new Set(text)].join('');
+  let face = '';
+  for (const w of svg.includes('font-weight="700"') ? [400, 700] : [400]) {
+    const sub = await subsetFont(fonts[w], chars, { targetFormat: 'woff2' });
+    face += `@font-face{font-family:JBM;font-weight:${w};src:url(data:font/woff2;base64,${sub.toString('base64')}) format('woff2')}`;
+  }
+  return svg.replace('/*FONT*/', face);
 }
 
 // 5x7 pixel font, each row is 5 bits
@@ -67,45 +97,60 @@ const avatarPx = await (async () => {
 })();
 
 function header(t) {
-  let body = '';
+  seed = 7;
+  // 1. avatar: every pixel flies in from a random spot, then a scan line sweeps it and it glitches once
+  let av = '';
   for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
     const i = (y * 40 + x) * 3;
-    const c = toHex([avatarPx[i], avatarPx[i + 1], avatarPx[i + 2]].map(v => Math.round(v / 16) * 16 > 255 ? 255 : Math.round(v / 16) * 16));
-    body += `<rect class="av${Math.floor((x + y) / 4)}" x="${36 + x * 5.5}" y="${36 + y * 5.5}" width="5" height="5" rx="1" fill="${c}"/>`;
+    const c = toHex([avatarPx[i], avatarPx[i + 1], avatarPx[i + 2]].map(v => Math.round(v / 16) * 16));
+    const ang = rand() * Math.PI * 2, dist = 120 + rand() * 260;
+    const d = ((x + y) / 78) * 1.3 + rand() * 0.25;
+    av += `<rect class="px" x="${36 + x * 5.5}" y="${36 + y * 5.5}" width="5" height="5" rx="1" fill="${c}" style="--dx:${f(Math.cos(ang) * dist)}px;--dy:${f(Math.sin(ang) * dist)}px;animation-delay:${f(d * 10) / 10}s"/>`;
   }
+  let body = `<g class="glitch">${av}</g><rect class="scanbar" x="30" y="30" width="232" height="5" fill="${cfg.accent}" opacity="0"${t.glow}/>`;
+  // 2. name: pixels drop in like falling blocks, bottom row first, letter by letter
   const name = cfg.shortName.toUpperCase().slice(0, 8);
   const cell = name.length > 6 ? 7 : 9;
-  let col = 0;
-  for (const ch of name) {
+  let col = 0, nm = '';
+  [...name].forEach((ch, li) => {
     (GLYPHS[ch] ?? GLYPHS[' ']).forEach((bits, r) => {
-      for (let b = 0; b < 5; b++) if (bits & (16 >> b))
-        body += `<rect class="nm nm${Math.min(19, Math.floor((col + b) / 2))}" x="${290 + (col + b) * cell}" y="${44 + r * cell}" width="${cell - 1}" height="${cell - 1}" rx="1.5" fill="${cfg.accent}"/>`;
+      for (let b = 0; b < 5; b++) if (bits & (16 >> b)) {
+        const d = 1.6 + li * 0.32 + (6 - r) * 0.07 + b * 0.015;
+        nm += `<rect class="dr" x="${290 + (col + b) * cell}" y="${44 + r * cell}" width="${cell - 1}" height="${cell - 1}" rx="1.5" fill="${cfg.accent}" style="animation-delay:${f(d * 100) / 100}s"/>`;
+      }
     });
     col += 6;
-  }
+  });
+  body += `<g${t.glow}>${nm}</g>`;
   body += `<g class="tx0"><text x="290" y="160" font-size="20" font-weight="700" fill="${t.fg}">${esc(cfg.fullName)}</text></g>`;
   body += `<g class="tx1"><text x="290" y="190" font-size="15" fill="${t.fg}">${esc(cfg.role)}</text></g>`;
-  body += `<g class="tx2"><text x="290" y="218" font-size="14" fill="${t.muted}">📍 ${esc(cfg.location)}  ·  <tspan fill="${cfg.accent}">@${esc(cfg.username)}</tspan></text></g>`;
-  body += `<rect class="cur" x="290" y="238" width="10" height="16" fill="${cfg.accent}"/>`;
-  const css = stagger('av', 20, 0, 25) + stagger('nm', 20, 15, 40, 'pop') + stagger('tx', 3, 40, 52)
+  body += `<g class="tx2"><text x="290" y="218" font-size="14" fill="${t.muted}">${esc(cfg.location)}  ·  <tspan fill="${cfg.accent}">@${esc(cfg.username)}</tspan></text></g>`;
+  body += `<rect class="cur" x="290" y="238" width="10" height="16" fill="${cfg.accent}"${t.glow}/>`;
+  const css = `.px,.dr{transform-box:fill-box;transform-origin:50% 50%;animation:fly ${L}s cubic-bezier(.2,.8,.2,1) infinite backwards}`
+    + `@keyframes fly{0%{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}15%,84%{transform:none;opacity:1}98%,100%{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}`
+    + `.dr{animation-name:drop;animation-timing-function:linear}`
+    + `@keyframes drop{0%{transform:translateY(-320px);opacity:0}1%{opacity:1}6%{transform:translateY(0)}7.5%{transform:translateY(-9px)}9%,84%{transform:translateY(0);opacity:1}92%,100%{transform:translateY(0);opacity:0}}`
+    + `@keyframes scanbar{0%,26%{transform:translateY(0);opacity:0}27%{opacity:.85}37%{transform:translateY(222px);opacity:.85}38%,100%{transform:translateY(222px);opacity:0}}.scanbar{animation:scanbar ${L}s linear infinite}`
+    + `@keyframes glitch{0%,58%,62%,100%{transform:none}59%{transform:translateX(-5px)}60%{transform:translateX(4px) skewX(-4deg)}61%{transform:translateX(-2px)}}.glitch{animation:glitch ${L}s steps(1) infinite}`
+    + stagger('tx', 3, 34, 44)
     + `@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}.cur{animation:blink 1s steps(1) infinite}`;
   return card(840, 290, t, body, css);
 }
 
 function about(t) {
   const rows = cfg.about.slice(0, 4);
-  let body = `<line x1="44" y1="70" x2="44" y2="${70 + (rows.length - 1) * 44}" stroke="${cfg.accent}" stroke-width="2" class="ln"/>`;
+  let body = `<line x1="44" y1="70" x2="44" y2="${70 + (rows.length - 1) * 44}" stroke="${cfg.accent}" stroke-width="2"/>`;
   rows.forEach((r, i) => {
     const y = 70 + i * 44;
     const sha = createHash('sha1').update(r.text).digest('hex').slice(0, 7);
-    body += `<g class="ab${i}"><circle cx="44" cy="${y}" r="6" fill="${t.bg}" stroke="${cfg.accent}" stroke-width="2.5"/>`
+    const x = i === 0 ? 276 : 134;
+    body += `<g class="ab${i}"><circle cx="44" cy="${y}" r="6" fill="${t.bg}" stroke="${cfg.accent}" stroke-width="2.5"${t.glow}/>`
       + `<text x="64" y="${y + 5}" font-size="14" fill="${cfg.accent}">${sha}</text>`
       + (i === 0 ? `<text x="134" y="${y + 5}" font-size="14" fill="#2da44e" font-weight="700">(HEAD -&gt; main)</text>` : '')
-      + `<text x="${i === 0 ? 276 : 134}" y="${y + 5}" font-size="14" fill="${t.muted}">${esc(r.when)}:</text>`
-      + `<text x="${(i === 0 ? 276 : 134) + (r.when.length + 2) * 8.5}" y="${y + 5}" font-size="14" fill="${t.fg}">${esc(r.text)}</text></g>`;
+      + `<text x="${x}" y="${y + 5}" font-size="14" fill="${t.muted}">${esc(r.when)}:</text>`
+      + `<text x="${f(x + (r.when.length + 2) * 8.4)}" y="${y + 5}" font-size="14" fill="${t.fg}">${esc(r.text)}</text></g>`;
   });
-  const css = stagger('ab', rows.length, 5, 35);
-  return card(840, 70 + rows.length * 44, t, body, css, '~/about — git log --graph --oneline');
+  return card(840, 70 + rows.length * 44, t, body, stagger('ab', rows.length, 5, 35), '~/about — git log --graph --oneline');
 }
 
 const iconBySlug = Object.fromEntries(Object.values(simpleIcons).filter(i => i?.slug).map(i => [i.slug, i]));
@@ -164,7 +209,9 @@ function languages(t) {
   return card(410, 300, t, body, stagger('lg', 10, 5, 40), '~/languages');
 }
 
-function streak(t) {
+// 3. a year of contributions as an isometric city: day in light mode, lit windows at night in dark mode
+function city(t) {
+  seed = 11;
   const days = data.days.slice(-371);
   const counts = days.map(d => d[1]);
   let cur = 0, best = 0, run = 0;
@@ -174,17 +221,41 @@ function streak(t) {
   const q = k => nz[Math.floor((nz.length - 1) * k)] ?? 1;
   const level = c => !c ? -1 : c <= q(0.25) ? 0 : c <= q(0.5) ? 1 : c <= q(0.75) ? 2 : 3;
   const sh = shades(t);
+  // weeks run to the right, days run down-left: a flat, wide skyline
+  const ux = 13, uy = 2.2, vx = 7, vy = 5, ox = 50 + 7 * vx, oy = 185;
+  const P = (u, v, h = 0) => `${f(ox + u * ux - v * vx)},${f(oy + u * uy + v * vy - h)}`;
   const firstDow = new Date(days[0][0] + 'T00:00:00Z').getUTCDay();
+  const cells = days.map(([, c], i) => ({ c, w: Math.floor((i + firstDow) / 7), d: (i + firstDow) % 7 }))
+    .filter(x => x.w < 53).sort((p, q2) => (p.w * uy + p.d * vy) - (q2.w * uy + q2.d * vy));
   let body = '';
-  days.forEach(([, c], i) => {
-    const p = i + firstDow, w = Math.floor(p / 7), d = p % 7;
-    if (w > 52) return;
+  for (const { c, w, d } of cells) {
     const lv = level(c);
-    body += `<rect class="sk${Math.floor(w / 4)}" x="${46 + w * 14}" y="${84 + d * 14}" width="11" height="11" rx="2.5" fill="${lv < 0 ? t.empty : sh[lv]}"/>`;
-  });
-  body += `<text x="46" y="68" font-size="14" fill="${t.fg}"><tspan font-weight="700">${data.totalContributions}</tspan> contributions in the last year</text>`
-    + `<text x="794" y="68" font-size="14" text-anchor="end" fill="${t.muted}">current <tspan fill="${cfg.accent}" font-weight="700">${cur}d</tspan>  ·  longest <tspan fill="${t.fg}" font-weight="700">${best}d</tspan></text>`;
-  return card(840, 200, t, body, stagger('sk', 14, 3, 40), '~/streak');
+    const h = lv < 0 ? 2 : 10 + lv * 16 + Math.min(10, c);
+    const top = lv < 0 ? t.empty : sh[lv];
+    const u0 = w + 0.12, u1 = w + 0.88, v0 = d + 0.12, v1 = d + 0.88;
+    let g = `<polygon points="${P(u0, v1, h)} ${P(u1, v1, h)} ${P(u1, v1)} ${P(u0, v1)}" fill="${mix(top, '#000000', 0.18)}"/>`
+      + `<polygon points="${P(u1, v0, h)} ${P(u1, v1, h)} ${P(u1, v1)} ${P(u1, v0)}" fill="${mix(top, '#000000', 0.34)}"/>`
+      + `<polygon points="${P(u0, v0, h)} ${P(u1, v0, h)} ${P(u1, v1, h)} ${P(u0, v1, h)}" fill="${top}"/>`;
+    if (t.name === 'dark' && lv >= 1)
+      for (let k = 0; k < lv + 1; k++) {
+        const tt = 0.3 + 0.4 * rand(), hy = 6 + rand() * (h - 10);
+        const [wx, wy] = P(u1, v0 + (v1 - v0) * tt, hy).split(',');
+        g += `<rect class="win" x="${wx - 0.6}" y="${wy}" width="1.8" height="2.4" fill="#ffd166" style="animation-delay:${f(rand() * 4)}s"/>`;
+      }
+    body += lv < 0 ? g : `<g class="bd bd${Math.floor(w / 4)}">${g}</g>`;
+  }
+  const sky = t.name === 'dark'
+    ? `<circle cx="770" cy="90" r="16" fill="#f5f3ce" opacity=".9"${t.glow}/><circle cx="762" cy="85" r="15" fill="${t.bg}"/>`
+      + Array.from({ length: 22 }, () => `<circle class="star" cx="${f(330 + rand() * 400)}" cy="${f(60 + rand() * 50)}" r="${f(0.6 + rand())}" fill="#ffffff" style="animation-delay:${f(rand() * 3)}s"/>`).join('')
+    : `<circle cx="770" cy="92" r="18" fill="#f4b740" opacity=".9"/>`;
+  body = sky + body
+    + `<text x="24" y="70" font-size="14" fill="${t.fg}"><tspan font-weight="700">${data.totalContributions}</tspan> contributions in the last year</text>`
+    + `<text x="24" y="92" font-size="13" fill="${t.muted}">current streak <tspan fill="${cfg.accent}" font-weight="700">${cur}d</tspan>  ·  longest <tspan fill="${t.fg}" font-weight="700">${best}d</tspan></text>`;
+  const css = `.bd{transform-box:fill-box;transform-origin:50% 100%}`
+    + Array.from({ length: 14 }, (_, i) => { const s = f(3 + i * 2.6); return `@keyframes bd${i}{0%,${s}%{transform:scaleY(0);opacity:0}${f(s + 0.5)}%{opacity:1}${f(s + 5)}%,90%{transform:scaleY(1);opacity:1}97%,100%{transform:scaleY(0);opacity:0}}.bd${i}{animation:bd${i} ${L}s cubic-bezier(.3,1.4,.5,1) infinite}`; }).join('')
+    + `@keyframes win{0%,100%{opacity:1}45%{opacity:.25}50%{opacity:1}}.win{animation:win 4s steps(1) infinite}`
+    + `@keyframes twinkle{0%,100%{opacity:.9}50%{opacity:.2}}.star{animation:twinkle 3s ease-in-out infinite}`;
+  return card(840, Math.ceil(oy + 53 * uy + 7 * vy + 24), t, body, css, '~/city — one building per day');
 }
 
 function wrap(text, n) {
@@ -198,14 +269,14 @@ function wrap(text, n) {
 
 function project(p, i, t) {
   const color = data.languages.find(l => l.name === p.lang)?.color ?? cfg.accent;
-  let body = `<g class="pj0"><text x="20" y="34" font-size="16" font-weight="700" fill="${t.fg}">📁 ${esc(p.name)}</text><text x="390" y="34" font-size="16" text-anchor="end" fill="${cfg.accent}" class="ar">↗</text></g>`;
+  let body = `<g class="pj0"><text x="20" y="34" font-size="16" font-weight="700" fill="${t.fg}">${esc(p.name)}</text><text x="390" y="34" font-size="16" text-anchor="end" fill="${cfg.accent}" class="ar">↗</text></g>`;
   body += `<g class="pj1">` + wrap(p.desc, 44).map((l, k) => `<text x="20" y="${62 + k * 18}" font-size="12.5" fill="${t.muted}">${esc(l)}</text>`).join('') + '</g>';
   let x = 20;
   body += `<g class="pj2"><circle cx="${x + 6}" cy="136" r="6" fill="${color}"/><text x="${x + 18}" y="140" font-size="12" fill="${t.fg}">${esc(p.lang)}</text>`;
-  x += 30 + p.lang.length * 7.5;
+  x += 30 + p.lang.length * 7.3;
   for (const tag of (p.tags ?? []).slice(0, 3)) {
-    const w = tag.length * 7.3 + 16;
-    body += `<rect x="${x}" y="125" width="${w}" height="20" rx="10" fill="none" stroke="${cfg.accent}"/><text x="${x + w / 2}" y="139" font-size="11" text-anchor="middle" fill="${cfg.accent}">${esc(tag)}</text>`;
+    const w = tag.length * 6.6 + 16;
+    body += `<rect x="${f(x)}" y="125" width="${f(w)}" height="20" rx="10" fill="none" stroke="${cfg.accent}"/><text x="${f(x + w / 2)}" y="139" font-size="11" text-anchor="middle" fill="${cfg.accent}">${esc(tag)}</text>`;
     x += w + 6;
   }
   body += '</g>';
@@ -215,10 +286,10 @@ function project(p, i, t) {
 
 function link(l, i, t) {
   const body = `<g class="lk0"><text x="18" y="25" font-size="12" fill="${t.muted}">${esc(l.label)}</text>`
-    + `<text x="18" y="45" font-size="13.5" font-weight="700" fill="${t.fg}">${esc(l.handle.slice(0, 20))}</text></g>`
-    + `<text x="182" y="40" font-size="18" text-anchor="end" fill="${cfg.accent}" class="ar">→</text>`;
-  const css = stagger('lk', 1, 5 + i * 5, 5 + i * 5) + `@keyframes slide{0%,70%,100%{transform:translateX(0)}85%{transform:translateX(5px)}}.ar{animation:slide 2.5s ease-in-out ${i * 0.3}s infinite}`;
-  return card(200, 60, t, body, css);
+    + `<text x="18" y="45" font-size="13.5" font-weight="700" fill="${t.fg}">${esc(l.handle.slice(0, 26))}</text></g>`
+    + `<text x="252" y="40" font-size="18" text-anchor="end" fill="${cfg.accent}" class="ar"${t.glow}>→</text>`;
+  const css = stagger('lk', 1, 5 + i * 4, 5 + i * 4) + `@keyframes slide{0%,70%,100%{transform:translateX(0)}85%{transform:translateX(5px)}}.ar{animation:slide 2.5s ease-in-out ${i * 0.3}s infinite}`;
+  return card(270, 60, t, body, css);
 }
 
 function footer(t) {
@@ -228,8 +299,8 @@ function footer(t) {
     body += `<text class="ft${i}" x="${24 + i * 9}" y="64" font-size="15" fill="${i < 1 ? cfg.accent : t.fg}" xml:space="preserve">${esc(ch)}</text>`;
   });
   body += `<g class="ft${cmd.length}"><text x="24" y="94" font-size="15" fill="#2da44e">Everything up-to-date</text></g>`;
+  body += `<rect class="cur" x="${24 + cmd.length * 9 + 4}" y="51" width="9" height="16" fill="${cfg.accent}"${t.glow}/>`;
   const css = stagger('ft', cmd.length + 1, 5, 45) + `@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}.cur{animation:blink 1s steps(1) infinite}`;
-  body += `<rect class="cur" x="${24 + cmd.length * 9 + 4}" y="51" width="9" height="16" fill="${cfg.accent}"/>`;
   return card(840, 120, t, body, css, '~/' + cfg.username);
 }
 
@@ -237,14 +308,15 @@ function footer(t) {
 const cardsDir = new URL('cards/', dir);
 await rm(cardsDir, { recursive: true, force: true });
 await mkdir(cardsDir, { recursive: true });
+const projects = cfg.projects.slice(0, 4), links = cfg.links.slice(0, 6);
 const cards = {
-  header, about, stack, stats, languages, streak, footer,
-  ...Object.fromEntries(cfg.projects.slice(0, 4).map((p, i) => [`project-${i + 1}`, t => project(p, i, t)])),
-  ...Object.fromEntries(cfg.links.slice(0, 4).map((l, i) => [`link-${i + 1}`, t => link(l, i, t)])),
+  header, about, stack, stats, languages, city, footer,
+  ...Object.fromEntries(projects.map((p, i) => [`project-${i + 1}`, t => project(p, i, t)])),
+  ...Object.fromEntries(links.map((l, i) => [`link-${i + 1}`, t => link(l, i, t)])),
 };
 for (const [name, fn] of Object.entries(cards))
   for (const mode of ['light', 'dark']) {
-    const svg = fn(THEMES[mode]);
+    const svg = await embedFont(fn(THEMES[mode]));
     await sharp(Buffer.from(svg)).png().toBuffer(); // throws if the SVG is malformed
     await writeFile(new URL(`${name}-${mode}.svg`, cardsDir), svg);
   }
@@ -261,11 +333,11 @@ ${pic('stack', '100%', 'Stack: ' + cfg.stack.join(', '))}
 
 ${pic('stats', '49%', 'GitHub stats')} ${pic('languages', '49%', 'Top languages')}
 
-${pic('streak', '100%', 'Contribution streak')}
+${pic('city', '100%', 'Contribution city')}
 
-${cfg.projects.slice(0, 4).map((p, i) => a(p.url, pic(`project-${i + 1}`, '49%', p.name))).join(' ')}
+${projects.map((p, i) => a(p.url, pic(`project-${i + 1}`, '49%', p.name))).join(' ')}
 
-${cfg.links.slice(0, 4).map((l, i) => a(l.url, pic(`link-${i + 1}`, '23.5%', l.label))).join(' ')}
+${links.map((l, i) => a(l.url, pic(`link-${i + 1}`, '32%', l.label))).join(' ')}
 
 ${pic('footer', '100%', 'git push origin main')}
 
@@ -274,9 +346,9 @@ ${pic('footer', '100%', 'git push origin main')}
 await writeFile(new URL('../README.md', dir), readme);
 
 // local preview: both themes side by side
-const preview = ['light', 'dark'].map(m => `<section style="background:${THEMES[m].bg};padding:24px;flex:1"><h3 style="color:${THEMES[m].fg};font-family:sans-serif">${m}</h3><div style="max-width:880px;margin:auto;text-align:center">`
+const preview = ['light', 'dark'].map(m => `<section style="background:${m === 'dark' ? '#0d1117' : '#ffffff'};padding:24px;flex:1"><div style="max-width:880px;margin:auto;text-align:center">`
   + readme.replace(/<picture><source[^>]*><img src="profile\/cards\/([\w-]+)-light\.svg"/g, `<picture><img src="cards/$1-${m}.svg"`).replace(/<\/?div[^>]*>/g, '').replace(/\n\n/g, '<br>') + '</div></section>').join('');
-await writeFile(new URL('preview.html', dir), `<!DOCTYPE html><html><body style="margin:0;display:flex;gap:0">${preview}</body></html>`);
+await writeFile(new URL('preview.html', dir), `<!DOCTYPE html><html><body style="margin:0;display:flex">${preview}</body></html>`);
 console.log(`Rendered ${Object.keys(cards).length * 2} cards (${real ? 'real' : 'sample'} data).`);
 
 function sampleData() {
